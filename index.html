@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ProTravel V2 | 智慧行程規劃</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #4a90e2;
+            --primary-dark: #357abd;
+            --secondary: #2ecc71;
+            --bg-light: #f4f6f8;
+            --sidebar-width: 420px;
+            --header-height: 60px;
+            --text-main: #2c3e50;
+        }
+
+        * { box-sizing: border-box; outline: none; }
+        
+        body { 
+            margin: 0; 
+            padding: 0; 
+            font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif; 
+            height: 100vh; 
+            display: flex; 
+            flex-direction: column; 
+            overflow: hidden; /* 禁止整個網頁滾動，只讓局部滾動 */
+            color: var(--text-main);
+        }
+
+        /* --- 1. 登入遮罩 (Login Overlay) --- */
+        #loginOverlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #2c3e50 0%, #4ca1af 100%);
+            z-index: 9999;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: opacity 0.5s;
+        }
+        
+        .login-box {
+            background: white;
+            padding: 40px;
+            border-radius: 12px;
+            width: 320px;
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+        }
+
+        .login-box h2 { margin-bottom: 20px; color: var(--text-main); }
+        .login-box input {
+            width: 100%; padding: 12px; margin-bottom: 15px;
+            border: 1px solid #ddd; border-radius: 6px; font-size: 16px;
+        }
+        .login-box button {
+            width: 100%; padding: 12px; background: var(--primary);
+            color: white; border: none; border-radius: 6px;
+            font-size: 16px; cursor: pointer; font-weight: bold;
+        }
+        .login-box button:hover { background: var(--primary-dark); }
+
+        /* --- 2. 主介面 --- */
+        header {
+            height: var(--header-height);
+            background: white;
+            border-bottom: 1px solid #ddd;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            z-index: 100;
+        }
+
+        .logo { font-size: 1.4rem; font-weight: 800; color: var(--primary); display: flex; align-items: center; gap: 10px; }
+        
+        /* 佈局容器 */
+        .layout-container {
+            display: flex;
+            flex: 1; /* 佔滿剩餘高度 */
+            height: calc(100vh - var(--header-height));
+        }
+
+        /* --- 左側面板 (重點修改區) --- */
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--bg-light);
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #ddd;
+            position: relative;
+            transition: width 0.3s;
+        }
+
+        /* 2.1 橫向滾動的天數列 */
+        .day-scroller {
+            background: white;
+            padding: 10px 15px;
+            border-bottom: 1px solid #eee;
+            /* 關鍵：橫向滾動設定 */
+            display: flex;
+            gap: 10px;
+            overflow-x: auto; 
+            white-space: nowrap;
+            flex-shrink: 0; /* 防止被壓縮 */
+            
+            /* 隱藏滾動條但保留功能 (Chrome/Safari) */
+            scrollbar-width: none; /* Firefox */
+        }
+        .day-scroller::-webkit-scrollbar { display: none; } 
+
+        .day-btn {
+            padding: 8px 16px;
+            border: 1px solid #e0e0e0;
+            border-radius: 20px;
+            background: white;
+            color: #666;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            flex-shrink: 0; /* 防止按鈕被壓扁 */
+        }
+        .day-btn:hover { background: #f5f5f5; }
+        .day-btn.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+            box-shadow: 0 2px 6px rgba(74, 144, 226, 0.4);
+        }
+
+        /* 2.2 縱向滾動的行程列表 */
+        .itinerary-viewport {
+            flex: 1; /* 自動填滿剩餘高度 */
+            overflow-y: auto; /* 關鍵：內容過多時垂直滾動 */
+            padding: 15px;
+            /* 美化滾動條 */
+        }
+        
+        /* 滾動條樣式美化 (Webkit) */
+        .itinerary-viewport::-webkit-scrollbar { width: 6px; }
+        .itinerary-viewport::-webkit-scrollbar-track { background: transparent; }
+        .itinerary-viewport::-webkit-scrollbar-thumb { background-color: #ccc; border-radius: 10px; }
+        .itinerary-viewport::-webkit-scrollbar-thumb:hover { background-color: #bbb; }
+
+        /* 行程卡片樣式 */
+        .card {
+            background: white;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 12px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.03);
+            border-left: 4px solid var(--primary);
+            display: flex;
+            gap: 12px;
+            cursor: grab; /* 抓取手勢 */
+            transition: transform 0.2s, box-shadow 0.2s;
+            position: relative;
+        }
+
+        .card:active { cursor: grabbing; }
+        
+        /* 拖曳中的樣式 */
+        .card.dragging {
+            opacity: 0.5;
+            background: #eef5fc;
+            border: 2px dashed var(--primary);
+        }
+
+        .card-time {
+            font-weight: 700;
+            color: var(--primary);
+            font-size: 0.95rem;
+            min-width: 50px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        
+        .card-info { flex: 1; }
+        .card-title { font-weight: 600; font-size: 1.05rem; margin-bottom: 4px; }
+        .card-note { font-size: 0.85rem; color: #888; display: flex; align-items: center; gap: 5px; }
+
+        .card-actions {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 8px;
+            opacity: 0.3;
+            transition: opacity 0.2s;
+        }
+        .card:hover .card-actions { opacity: 1; }
+        
+        .btn-icon { border: none; background: none; cursor: pointer; color: #666; padding: 4px; }
+        .btn-icon:hover { color: var(--primary); transform: scale(1.1); }
+        .btn-delete:hover { color: #e74c3c; }
+
+        /* 底部操作區 */
+        .sidebar-footer {
+            background: white;
+            padding: 15px;
+            border-top: 1px solid #eee;
+            display: flex;
+            gap: 10px;
+            flex-shrink: 0; /* 確保不被壓縮 */
+        }
+        
+        .btn-full {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-success { background: var(--secondary); color: white; }
+
+        /* --- 右側地圖 --- */
+        .map-area {
+            flex: 1;
+            background: #e0e0e0;
+            position: relative;
+        }
+        .map-placeholder {
+            width: 100%; height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: #7f8c8d;
+            background-image: radial-gradient(#ccc 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        /* 手機 RWD 調整 */
+        @media (max-width: 768px) {
+            .layout-container { flex-direction: column; }
+            .sidebar { width: 100%; height: 60%; order: 2; }
+            .map-area { height: 40%; order: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loginOverlay">
+        <div class="login-box">
+            <h2><i class="fas fa-lock"></i> 歡迎回來</h2>
+            <p style="color:#666; margin-bottom:20px;">請輸入您的行程編輯密碼</p>
+            <input type="password" id="passwordInput" placeholder="密碼 (輸入 1234)">
+            <button onclick="checkLogin()">登入系統</button>
+        </div>
+    </div>
+
+    <header>
+        <div class="logo"><i class="fas fa-paper-plane"></i> ProTravel</div>
+        <div style="display:flex; gap:15px; align-items:center;">
+            <button class="btn-icon" title="設定"><i class="fas fa-cog"></i></button>
+            <div style="width:32px; height:32px; background:#ddd; border-radius:50%; display:flex; justify-content:center; align-items:center;">A</div>
+        </div>
+    </header>
+
+    <div class="layout-container">
+        
+        <aside class="sidebar">
+            <div class="day-scroller" id="dayScroller">
+                <button class="day-btn active">Day 1</button>
+                <button class="day-btn">Day 2</button>
+                <button class="day-btn">Day 3</button>
+                <button class="day-btn">Day 4</button>
+                <button class="day-btn">Day 5</button>
+                <button class="day-btn">Day 6</button>
+                <button class="day-btn">Day 7</button>
+                <button class="day-btn"><i class="fas fa-plus"></i></button>
+            </div>
+
+            <div class="itinerary-viewport" id="itineraryList">
+                </div>
+
+            <div class="sidebar-footer">
+                <button class="btn-full btn-primary" onclick="addSpot()"><i class="fas fa-plus"></i> 新增景點</button>
+                <button class="btn-full btn-success" onclick="alert('呼叫 Google Directions API 繪製路線...')"><i class="fas fa-route"></i> 路線模擬</button>
+            </div>
+        </aside>
+
+        <main class="map-area">
+            <div class="map-placeholder">
+                <i class="fas fa-map-marked-alt" style="font-size: 4rem; margin-bottom: 20px;"></i>
+                <h2>Google Maps 互動區</h2>
+                <p>點擊左側行程可定位，拖曳左側卡片可重新規劃路線</p>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // 1. 模擬登入功能
+        function checkLogin() {
+            const pass = document.getElementById('passwordInput').value;
+            if(pass === '1234') {
+                const overlay = document.getElementById('loginOverlay');
+                overlay.style.opacity = '0';
+                setTimeout(() => { overlay.style.display = 'none'; }, 500);
+            } else {
+                alert('密碼錯誤！(提示：1234)');
+            }
+        }
+
+        // 2. 生成模擬資料 (為了展示滾動效果，生成多一點)
+        const demoData = [
+            { time: "09:00", title: "飯店早餐", note: "享用 buffet", icon: "fa-coffee" },
+            { time: "10:30", title: "淺草寺雷門", note: "拍攝團體照", icon: "fa-camera" },
+            { time: "12:00", title: "大黑家天婦羅", note: "排隊名店", icon: "fa-utensils" },
+            { time: "14:00", title: "晴空塔 Skytree", note: "已購票 14:00 場次", icon: "fa-cloud" },
+            { time: "16:30", title: "隅田川遊船", note: "前往台場", icon: "fa-ship" },
+            { time: "18:00", title: "台場鋼彈", note: "觀賞燈光秀", icon: "fa-robot" },
+            { time: "19:30", title: "AQUA CiTY 晚餐", note: "景觀餐廳", icon: "fa-wine-glass" },
+            { time: "21:30", title: "返回飯店", note: "整理行李", icon: "fa-bed" }
+        ];
+
+        const listContainer = document.getElementById('itineraryList');
+
+        function renderList() {
+            listContainer.innerHTML = '';
+            demoData.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.draggable = true; // 啟用拖曳
+                card.innerHTML = `
+                    <div class="card-time">${item.time}</div>
+                    <div class="card-info">
+                        <div class="card-title">${item.title}</div>
+                        <div class="card-note"><i class="fas ${item.icon}"></i> ${item.note}</div>
+                    </div>
+                    <div class="card-actions">
+                        <button class="btn-icon"><i class="fas fa-pen"></i></button>
+                        <button class="btn-icon btn-delete"><i class="fas fa-trash"></i></button>
+                    </div>
+                `;
+                
+                // 加入拖曳事件監聽
+                addDragEvents(card);
+                listContainer.appendChild(card);
+            });
+        }
+
+        // 3. 實作拖曳功能 (Native Drag & Drop)
+        let draggedItem = null;
+
+        function addDragEvents(item) {
+            item.addEventListener('dragstart', function() {
+                draggedItem = item;
+                setTimeout(() => item.classList.add('dragging'), 0);
+            });
+
+            item.addEventListener('dragend', function() {
+                setTimeout(() => item.classList.remove('dragging'), 0);
+                draggedItem = null;
+            });
+
+            item.addEventListener('dragover', function(e) {
+                e.preventDefault();
+                const afterElement = getDragAfterElement(listContainer, e.clientY);
+                if (afterElement == null) {
+                    listContainer.appendChild(draggedItem);
+                } else {
+                    listContainer.insertBefore(draggedItem, afterElement);
+                }
+            });
+        }
+
+        // 輔助函式：判斷拖曳位置
+        function getDragAfterElement(container, y) {
+            const draggableElements = [...container.querySelectorAll('.card:not(.dragging)')];
+
+            return draggableElements.reduce((closest, child) => {
+                const box = child.getBoundingClientRect();
+                const offset = y - box.top - box.height / 2;
+                if (offset < 0 && offset > closest.offset) {
+                    return { offset: offset, element: child };
+                } else {
+                    return closest;
+                }
+            }, { offset: Number.NEGATIVE_INFINITY }).element;
+        }
+
+        // 新增功能模擬
+        function addSpot() {
+            const newCard = { time: "??:??", title: "新行程", note: "點擊編輯", icon: "fa-map-pin" };
+            demoData.push(newCard);
+            renderList();
+            // 自動滾動到底部
+            setTimeout(() => {
+                listContainer.scrollTop = listContainer.scrollHeight;
+            }, 100);
+        }
+
+        // 4. 天數切換互動
+        const dayBtns = document.querySelectorAll('.day-btn');
+        dayBtns.forEach(btn => {
+            btn.addEventListener('click', function() {
+                dayBtns.forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                // 模擬切換不同資料
+                listContainer.style.opacity = '0.5';
+                setTimeout(() => listContainer.style.opacity = '1', 200);
+            });
+        });
+
+        // 初始化
+        renderList();
+
+    </script>
+</body>
+</html>
